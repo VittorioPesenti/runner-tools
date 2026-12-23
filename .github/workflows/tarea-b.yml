@@ -27,6 +27,8 @@ on:
         default: ""
   schedule:
     - cron: "17 */4 * * *"
+    # Entrenamiento extra justo después del posible reinicio diario (~01:00 UTC)
+    - cron: "47 1 * * *"
 
 permissions:
   contents: write

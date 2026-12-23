@@ -14,7 +14,10 @@ on:
         required: true
         default: "166.9"
   schedule:
-    - cron: "37 */12 * * *"
+    # Justo después del posible reinicio diario (~01:00 UTC) + respaldo a mediodía
+    - cron: "7 1 * * *"
+    - cron: "22 1 * * *"
+    - cron: "37 12 * * *"
 
 permissions:
   contents: write
