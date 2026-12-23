@@ -1,0 +1,122 @@
+name: tarea-d
+
+# Escaneo diario de candidatos de TODAS las cuentas con el modelo calibrado:
+#   - bloques de ~40 cuentas en paralelo
+#   - cada cuenta consulta sus 16 candidatos del día y los puntúa
+#   - si alguno supera `umbral` (por defecto 166.9 = Balfang), lo recluta, entrena y marca la cuenta TOP
+#   - consolida candidatos nuevos y estado en estado/registro.enc
+
+on:
+  workflow_dispatch:
+    inputs:
+      umbral:
+        description: "puntaje minimo para reclutar (por defecto 166.9 = Balfang)"
+        required: true
+        default: "166.9"
+  schedule:
+    - cron: "37 0 * * *"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: registro
+  cancel-in-progress: false
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      matriz: ${{ steps.m.outputs.matriz }}
+      total: ${{ steps.m.outputs.total }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: calc
+        id: m
+        env:
+          STATE_KEY: ${{ secrets.KEY }}
+          TAM_LOTE: "40"
+        run: node scripts/prep_scan.js
+
+  scan:
+    name: "s ${{ matrix.j }}"
+    needs: prep
+    if: ${{ needs.prep.outputs.total != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 15
+      matrix:
+        include: ${{ fromJSON(needs.prep.outputs.matriz) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: run
+        env:
+          APP_HOST: ${{ secrets.HOST }}
+          APP_PASS: ${{ secrets.PASS }}
+          STATE_KEY: ${{ secrets.KEY }}
+          BLOQUE: ${{ matrix.j }}
+          DESDE: ${{ matrix.a }}
+          HASTA: ${{ matrix.b }}
+          UMBRAL: ${{ github.event.inputs.umbral || '166.9' }}
+          OUT_DIR: .trabajo
+        run: node scripts/worker_scan.js
+      - name: subir
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rs-${{ matrix.j }}
+          path: .trabajo/res_s_${{ matrix.j }}.json
+          if-no-files-found: warn
+
+  cerrar:
+    name: cerrar
+    needs: [prep, scan]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: rs-*
+          path: .trabajo/artefactos
+      - name: merge
+        env:
+          STATE_KEY: ${{ secrets.KEY }}
+        run: |
+          set -e
+          node scripts/consolidar.js
+          git config user.name "bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add estado/registro.enc
+          if git diff --cached --quiet; then
+            echo "sin cambios"
+          else
+            git commit -m "datos" || true
+            for k in 1 2 3 4 5; do
+              if git push origin HEAD:main; then break; fi
+              sleep $((k * 4))
+              git fetch origin main || true
+              git merge -X ours --no-edit origin/main || true
+            done
+          fi
