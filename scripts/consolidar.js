@@ -44,16 +44,19 @@ function compactar(h) { const w = h.filter(x => x.ok).length; return { rondas: h
     p.coins = out.perfil.coins != null ? out.perfil.coins : p.coins;
     p.origen = `L${lote}`; p.ultima = out.fin || new Date().toISOString();
     p.unidades = p.unidades || {};
-    p.candidatos = (out.candidatos || []).map(x => ({ id: x.id, g: x.genero, n: x.n, s: x.stats1, score: x.score, pet: x.primerGrandeTipo || null, petNv: x.primerGrande || null }));
+    p.candidatos = (out.candidatos || []).map(x => ({ id: x.id, g: x.genero, n: x.n, s: x.stats1, score: x.score, pet: x.primerGrandeTipo || null, petNv: x.primerGrande || null, pts: x.puntos, arq: x.arq }));
+    const unidades = out.unidades || (out.unidad ? [out.unidad] : []);
     if (out.hallazgo) {
       const h = estado.hallazgos.find(h => h.perfil === u && h.id === out.hallazgo.id);
-      if (!h) estado.hallazgos.push({ perfil: u, id: out.hallazgo.id, tipo: out.hallazgo.primerGrandeTipo, nivel: out.hallazgo.primerGrande, stats1: out.hallazgo.stats1, unidad: out.unidad ? out.unidad.nombre : null, fecha: out.fin || new Date().toISOString() });
-      else if (out.unidad && !h.unidad) h.unidad = out.unidad.nombre;
+      const uni = unidades.find(x => x.id === out.hallazgo.id);
+      if (!h) estado.hallazgos.push({ perfil: u, id: out.hallazgo.id, tipo: out.hallazgo.primerGrandeTipo, nivel: out.hallazgo.primerGrande, stats1: out.hallazgo.stats1, unidad: uni ? uni.nombre : null, fecha: out.fin || new Date().toISOString() });
+      else if (uni && !h.unidad) h.unidad = uni.nombre;
     }
-    if (out.unidad) {
-      const b = out.unidad; const pr = b.proceso || null;
+    for (const b of unidades) {
+      const pr = b.proceso || null;
       const reg = p.unidades[b.nombre] || { nombre: b.nombre, id: b.id, look: b.look, meta: b.meta, nivelMeta: b.nivelMeta, procesos: [] };
-      reg.id = b.id; reg.look = b.look || reg.look; reg.meta = b.meta; reg.nivelMeta = b.nivelMeta;
+      reg.id = b.id; reg.look = b.look || reg.look; reg.meta = b.meta || reg.meta; reg.nivelMeta = b.nivelMeta != null ? b.nivelMeta : reg.nivelMeta;
+      reg.via = b.via || reg.via; reg.puntos = b.puntos != null ? b.puntos : reg.puntos; reg.arq = b.arq || reg.arq; reg.rasgos = b.rasgos || reg.rasgos;
       reg.build = b.build || reg.build;
       reg.ultimo = pr && pr.estado ? pr.estado : (b.inicio || reg.ultimo);
       if (pr) {
@@ -63,15 +66,16 @@ function compactar(h) { const w = h.filter(x => x.ok).length; return { rondas: h
       p.unidades[b.nombre] = reg;
     }
     estado.perfiles[u] = p;
-    console.log(`  L${lote}: ${out.unidad ? 'unidad N' + (p.unidades[out.unidad.nombre].ultimo.level) + ' ' + p.unidades[out.unidad.nombre].ultimo.wins + '-' + p.unidades[out.unidad.nombre].ultimo.losses + ' meta=' + (out.unidad.build.metaHecha || 'pendiente') : (out.hallazgo ? 'hallazgo ' + out.hallazgo.primerGrandeTipo + '@N' + out.hallazgo.primerGrande : 'sin hallazgo')}`);
+    const resTxt = unidades.map(x => { const e = p.unidades[x.nombre].ultimo; return `unidad N${e.level} ${e.wins}-${e.losses} pts=${x.puntos} meta=${(x.build && x.build.metaHecha) || 'pendiente'}`; }).join(' + ');
+    console.log(`  L${lote}: ${unidades.length ? resTxt : (out.hallazgo ? 'hallazgo ' + out.hallazgo.primerGrandeTipo + '@N' + out.hallazgo.primerGrande : 'sin hallazgo')}`);
   }
   fs.mkdirSync(path.dirname(ESTADO), { recursive: true });
   fs.writeFileSync(ESTADO, Crypto.encrypt(JSON.stringify(estado, null, 2), KEY) + '\n');
 
   const ps = Object.values(estado.perfiles);
-  let unidades = 0, m3 = 0, m4 = 0;
-  for (const p of ps) for (const u of Object.values(p.unidades || {})) { unidades++; if (u.build && u.build.metaHecha === 'V3') m3++; if (u.build && u.build.metaHecha === 'V4') m4++; }
-  const md = `### Resumen\n- perfiles totales: ${ps.length}\n- unidades totales: ${unidades}\n- metas logradas: V3 ${m3} · V4 ${m4}\n`;
-  console.log(`Resumen: perfiles ${ps.length} | unidades ${unidades} | V3 ${m3} V4 ${m4}`);
+  let total = 0, m3 = 0, m4 = 0, top = 0;
+  for (const p of ps) for (const u of Object.values(p.unidades || {})) { total++; if (u.build && u.build.metaHecha === 'V3') m3++; if (u.build && u.build.metaHecha === 'V4') m4++; if ((u.puntos || 0) >= 150) top++; }
+  const md = `### Resumen\n- perfiles totales: ${ps.length}\n- unidades totales: ${total}\n- metas logradas: V3 ${m3} · V4 ${m4}\n- unidades con puntaje ideal (>=150): ${top}\n`;
+  console.log(`Resumen: perfiles ${ps.length} | unidades ${total} | V3 ${m3} V4 ${m4} | ideales ${top}`);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
 })().catch(e => { console.error('ERROR:', e && e.message || e); process.exit(1); });

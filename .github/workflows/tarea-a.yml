@@ -19,6 +19,14 @@ on:
         description: "nivel limite"
         required: true
         default: "20"
+      puntos:
+        description: "puntaje minimo futuro ideal"
+        required: true
+        default: "150"
+      altas:
+        description: "maximo de altas por lote (1-3)"
+        required: true
+        default: "2"
       procesar:
         description: "procesar unidad"
         required: true
@@ -85,6 +93,8 @@ jobs:
           ID_LOTE: ${{ matrix.i }}
           MODO_ALTA: ${{ github.event.inputs.modo || 'si' }}
           NIVEL_MAX: ${{ github.event.inputs.limite || '20' }}
+          PUNTOS_MIN: ${{ github.event.inputs.puntos || '150' }}
+          MAX_ALTAS: ${{ github.event.inputs.altas || '2' }}
           PROCESAR: ${{ github.event.inputs.procesar || 'si' }}
           USAR_EXTRA: ${{ github.event.inputs.extra || 'si' }}
           OUT_DIR: .trabajo
