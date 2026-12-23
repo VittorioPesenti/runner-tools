@@ -143,7 +143,12 @@ async function procesarUnidad(api, sim, nombre, build, opts = {}) {
       const me = specDe(sim, build);
       const pool = await api.get(EP.pool + enc(nombre));
       if (!pool.fights) break;
-      const cand = pool.rivals.map(r => ({ r, wr: sim.winrate(me, sim.specFromId(r.id, r.level, 'x'), muestras) })).sort((a, b) => b.wr - a.wr);
+      const cand = pool.rivals.map(r => {
+        // usar los stats reales que muestra la lista (hp/str/agi/spd) sobre el modelo base del id
+        const g = sim.specFromId(r.id, r.level, 'x');
+        if (r.str != null) { g.force = r.str; g.agility = r.agi; g.speed = r.spd; g.lifeMax = ((r.hp - 50) / 6) - (g.lvl * 0.25); }
+        return { r, wr: sim.winrate(me, g, muestras) };
+      }).sort((a, b) => b.wr - a.wr);
       const top = cand[0];
       let res;
       try { res = await api.post(EP.round, { name: nombre, n: top.r.n }); } catch (e) { log(`  [${tag}] error ronda: ${e.message}`); break; }
