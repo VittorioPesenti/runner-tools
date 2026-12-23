@@ -1,0 +1,65 @@
+'use strict';
+// Procesa un perfil TOP (por índice): entrena a sus unidades, gestiona subidas de nivel,
+// renacer (mismo futuro) si ganó un torneo, hospital y registro en el torneo.
+const fs = require('fs');
+const path = require('path');
+const api = require('./net.js');
+const L = require('./lib.js');
+const Crypto = require('./crypto.js');
+
+const env = process.env;
+const IDX = Number(env.PERFIL_IDX || '0');
+const PASS = env.APP_PASS || '';
+const KEY = env.STATE_KEY || '';
+const OUT = env.OUT_DIR || '.trabajo';
+const bool = (v, def) => v === undefined || v === '' ? def : !/^(0|no|false|off)$/i.test(String(v));
+const EXTRA = bool(env.USAR_EXTRA, true);
+const MAX_R = Number(env.MAX_RONDAS || 20);
+const MUESTRAS = Number(env.MUESTRAS || 100);
+const SOLO_ESTADO = bool(env.SOLO_ESTADO, false);
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const out = { tipo: 'top', idx: IDX, inicio: new Date().toISOString(), perfil: null, unidades: [], errores: [], error: null };
+  const guardar = () => fs.writeFileSync(path.join(OUT, `res_p_${IDX}.json`), Crypto.encrypt(JSON.stringify(out), KEY));
+  try {
+    if (!PASS || !KEY) throw new Error('config');
+    const estado = JSON.parse(Crypto.decrypt(fs.readFileSync(path.join(__dirname, '..', 'estado', 'registro.enc'), 'utf8'), KEY));
+    const nombres = Object.keys(estado.perfiles || {});
+    const usuario = nombres[IDX - 1];
+    const p = estado.perfiles[usuario];
+    if (!p) throw new Error('idx');
+    out.perfil = { usuario };
+    if (!p.top) { out.fin = new Date().toISOString(); guardar(); console.log(`P${IDX}: no top`); return; }
+    const cli = await api.conectar(usuario, PASS);
+    const sim = await L.cargarSim();
+    let k = 0;
+    for (const [nombre, br] of Object.entries(p.unidades || {})) {
+      k++;
+      try {
+        const st = await cli.get(api.EP.unit + encodeURIComponent(nombre));
+        const build = br.build || L.buildInicial(sim, st);
+        build.name = nombre;
+        L.sincronizar(build, st);
+        const inicio = { level: st.level, hp: st.hp, str: st.str, agi: st.agi, spd: st.spd, sk: st.sk, league: st.league, wins: st.wins, losses: st.losses, fights: st.fights, wounds: st.wounds, xp: st.xp, xpNeeded: st.xpNeeded, coins: st.coins, rebirth: !!st.rebirth };
+        let ev = await L.registrarEvento(cli, nombre);
+        const r = SOLO_ESTADO ? { estado: st, hist: [], picks: [] } : await L.procesarUnidad(cli, sim, nombre, build, { usarExtra: EXTRA, maxRondas: MAX_R, muestras: MUESTRAS, log: (s) => console.log(`P${IDX}` + s), tag: 'u' + k });
+        ev = await L.registrarEvento(cli, nombre);
+        const e = r.estado || st;
+        console.log(`P${IDX}: u${k} fin N${e.level} ${e.hp}hp ${e.str}/${e.agi}/${e.spd} ${e.wins}-${e.losses} liga=${e.league} reb=${!!e.rebirth} extra=${e.coins} evento=${ev}`);
+        out.unidades.push({ nombre, id: br.id, look: br.look, meta: br.meta, nivelMeta: br.nivelMeta, via: br.via, puntos: br.puntos, arq: br.arq, rasgos: br.rasgos, build, inicio, proceso: { estado: r.estado, hist: r.hist, picks: r.picks } });
+      } catch (e) { out.errores.push(nombre + ': ' + e.message); console.log(`P${IDX}: u${k} error ${e.message}`); }
+      guardar();
+    }
+  } catch (e) { out.error = (e && e.message) || String(e); console.log(`P${IDX}: error ${out.error}`); }
+  out.fin = new Date().toISOString();
+  try { guardar(); } catch (e) {}
+  try {
+    if (env.GITHUB_STEP_SUMMARY) {
+      let md = `### P${IDX}\n- unidades: ${out.unidades.length}\n`;
+      for (const u of out.unidades) { const e = (u.proceso && u.proceso.estado) || u.inicio || {}; md += `- N${e.level} ${e.wins}-${e.losses} liga ${e.league || '?'}${e.rebirth ? ' · renacer pendiente' : ''}\n`; }
+      if (out.error) md += `- ${out.error}\n`;
+      fs.appendFileSync(env.GITHUB_STEP_SUMMARY, md);
+    }
+  } catch (e) {}
+})();

@@ -12,6 +12,7 @@ const EP = {
   list0: d('bXJlY3J1aXQ/Zz0w'), list1: d('bXJlY3J1aXQ/Zz0x'), create: d('bXJlY3J1aXQ='),
   unit: d('bWJydXRlLw=='), pool: d('bWFyZW5hLw=='), round: d('bWZpZ2h0'),
   up: d('bXVw'), upOne: d('bXVwLw=='), event: d('bXRvdXJqb2lu'), aid: d('bWhvc3BpdGFs'), team: d('bXRlYW0='),
+  rb: d('bXJlYmlydGg='), rbOne: d('bXJlYmlydGgv'),
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

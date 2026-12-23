@@ -1,10 +1,16 @@
 name: tarea-b
 
+# Flujo automático de las cuentas TOP:
+#   - cada 4 horas (cron) y también a mano
+#   - por cada perfil TOP (en paralelo, 1 job por perfil): entrena a sus 3 unidades,
+#     elige mejoras de nivel, usa hospital si hay monedas, gestiona "renacer" (mismo futuro)
+#     si ganó un torneo, y las inscribe en el torneo del día.
+
 on:
   workflow_dispatch:
     inputs:
       extra:
-        description: "usar extra"
+        description: "usar extra (hospital) si hay monedas"
         required: true
         type: choice
         default: "si"
@@ -12,23 +18,15 @@ on:
           - "si"
           - "no"
       rondas:
-        description: "maximo de rondas"
+        description: "maximo de rondas por unidad"
         required: true
         default: "20"
       perfil:
-        description: "solo un perfil (vacio = todos)"
+        description: "solo un perfil (usuario exacto; vacio = todas las TOP)"
         required: false
         default: ""
-      solo_top:
-        description: "entrenar solo perfiles top"
-        required: true
-        type: choice
-        default: "si"
-        options:
-          - "si"
-          - "no"
   schedule:
-    - cron: "0 12 * * *"
+    - cron: "17 */4 * * *"
 
 permissions:
   contents: write
@@ -39,14 +37,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  run:
+  prep:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    outputs:
+      matriz: ${{ steps.m.outputs.matriz }}
+      total: ${{ steps.m.outputs.total }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
-          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: calc
+        id: m
+        env:
+          STATE_KEY: ${{ secrets.KEY }}
+          SOLO_PERFIL: ${{ github.event.inputs.perfil || '' }}
+        run: node scripts/prep_top.js
+
+  top:
+    name: "p ${{ matrix.i }}"
+    needs: prep
+    if: ${{ needs.prep.outputs.total != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        include: ${{ fromJSON(needs.prep.outputs.matriz) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -55,15 +79,44 @@ jobs:
           APP_HOST: ${{ secrets.HOST }}
           APP_PASS: ${{ secrets.PASS }}
           STATE_KEY: ${{ secrets.KEY }}
+          PERFIL_IDX: ${{ matrix.i }}
           USAR_EXTRA: ${{ github.event.inputs.extra || 'si' }}
           MAX_RONDAS: ${{ github.event.inputs.rondas || '20' }}
-          SOLO_PERFIL: ${{ github.event.inputs.perfil || '' }}
-          SOLO_TOP: ${{ github.event.inputs.solo_top || 'si' }}
-        run: node scripts/worker_proceso.js
-      - name: publicar
+          OUT_DIR: .trabajo
+        run: node scripts/worker_top.js
+      - name: subir
         if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rp-${{ matrix.i }}
+          path: .trabajo/res_p_${{ matrix.i }}.json
+          if-no-files-found: warn
+
+  cerrar:
+    name: cerrar
+    needs: [prep, top]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: rp-*
+          path: .trabajo/artefactos
+      - name: merge
+        env:
+          STATE_KEY: ${{ secrets.KEY }}
         run: |
           set -e
+          node scripts/consolidar.js
           git config user.name "bot"
           git config user.email "bot@users.noreply.github.com"
           git add estado/registro.enc

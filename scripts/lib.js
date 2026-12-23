@@ -123,6 +123,20 @@ async function procesarUnidad(api, sim, nombre, build, opts = {}) {
   sincronizar(build, st);
   let rondas = 0, extraLocal = 0, seg = 0;
   while (seg++ < 100) {
+    // Campeón de torneo: elegir "mismo futuro" para renacer (vuelve a Nv 1) y seguir su ruta conocida
+    if (st.rebirth) {
+      try {
+        const rb = await api.get(EP.rbOne + enc(nombre));
+        if (rb && rb.pending) {
+          await api.post(EP.rb, { name: nombre, same: true });
+          hist.push({ rival: '(renacer)', rivalId: null, rivalLv: null, id: null, seed: null, est: null, ok: true, renacer: true, level: 1, xp: 0, xpNeeded: 1, wounds: 0, fightsLeft: 10 });
+          log(`  [${tag}] campeón: renace con el mismo futuro`);
+        }
+        st = await api.get(EP.unit + enc(nombre));
+        sincronizar(build, st);
+        if (rb && rb.pending) continue;
+      } catch (e) { log(`  [${tag}] renacer error: ${e.message}`); }
+    }
     if (st.pendingUp) {
       const upj = await api.get(EP.upOne + enc(nombre));
       if (!upj || !upj.up) { st = await api.get(EP.unit + enc(nombre)); sincronizar(build, st); continue; }

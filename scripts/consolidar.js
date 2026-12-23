@@ -17,7 +17,7 @@ function buscar(dir) {
   for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, f.name);
     if (f.isDirectory()) res.push(...buscar(p));
-    else if (/^res_(?:c_)?\d+\.json$/.test(f.name)) res.push(p);
+    else if (/^res_(?:c_|p_)?\d+\.json$/.test(f.name)) res.push(p);
   }
   return res;
 }
@@ -34,7 +34,7 @@ function compactar(h) { const w = h.filter(x => x.ok).length; return { rondas: h
   console.log('Artefactos:', archivos.length);
   for (const f of archivos) {
     let out; try { out = JSON.parse(Crypto.decrypt(fs.readFileSync(f, 'utf8'), KEY)); } catch (e) { console.log('  artefacto ilegible'); continue; }
-    const compa = out.tipo === 'compa';
+    const compa = out.tipo === 'compa' || out.tipo === 'top';
     const lote = out.lote || '?';
     const etiqueta = compa ? 'P' + out.idx : 'L' + lote;
     if (out.error && !out.perfil) { estado.errores.push(`${etiqueta}: ${out.error}`); console.log(`  ${etiqueta}: sin perfil`); continue; }
@@ -61,7 +61,8 @@ function compactar(h) { const w = h.filter(x => x.ok).length; return { rondas: h
     for (const b of unidades) {
       const pr = b.proceso || null;
       const reg = p.unidades[b.nombre] || { nombre: b.nombre, id: b.id, look: b.look, meta: b.meta, nivelMeta: b.nivelMeta, procesos: [] };
-      reg.id = b.id; reg.look = b.look || reg.look; reg.meta = b.meta || reg.meta; reg.nivelMeta = b.nivelMeta != null ? b.nivelMeta : reg.nivelMeta;
+      if (b.id != null) reg.id = b.id;
+      reg.look = b.look || reg.look; reg.meta = b.meta || reg.meta; reg.nivelMeta = b.nivelMeta != null ? b.nivelMeta : reg.nivelMeta;
       reg.via = b.via || reg.via; reg.puntos = b.puntos != null ? b.puntos : reg.puntos; reg.arq = b.arq || reg.arq; reg.rasgos = b.rasgos || reg.rasgos;
       reg.build = b.build || reg.build;
       reg.ultimo = pr && pr.estado ? pr.estado : (b.inicio || reg.ultimo);
