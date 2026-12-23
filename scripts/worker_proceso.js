@@ -17,6 +17,7 @@ const MAX_R = Number(env.MAX_RONDAS || 20);
 const MUESTRAS = Number(env.MUESTRAS || 100);
 const SOLO = (env.SOLO_PERFIL || '').trim();
 const SOLO_ESTADO = bool(env.SOLO_ESTADO, false);
+const SOLO_TOP = bool(env.SOLO_TOP, true);
 
 (async () => {
   if (!PASS || !KEY) throw new Error('config');
@@ -28,6 +29,7 @@ const SOLO_ESTADO = bool(env.SOLO_ESTADO, false);
   for (const [usuario, p] of perfiles) {
     pi++;
     if (SOLO && SOLO.toLowerCase() !== usuario.toLowerCase()) continue;
+    if (SOLO_TOP && !p.top) continue;
     const nombres = Object.keys(p.unidades || {});
     if (!nombres.length) continue;
     let cli;

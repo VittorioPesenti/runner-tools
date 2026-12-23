@@ -75,13 +75,21 @@ function compactar(h) { const w = h.filter(x => x.ok).length; return { rondas: h
     const resTxt = unidades.map(x => { const e = p.unidades[x.nombre].ultimo; return `unidad N${e.level} ${e.wins}-${e.losses} pts=${x.puntos} meta=${(x.build && x.build.metaHecha) || 'pendiente'}`; }).join(' + ');
     console.log(`  ${etiqueta}: ${unidades.length ? resTxt : (out.hallazgo ? 'hallazgo ' + out.hallazgo.primerGrandeTipo + '@N' + out.hallazgo.primerGrande : 'sin hallazgo')}`);
   }
+  // Marcar automáticamente como "top" todo perfil cuyo mejor registro sea 20-0 o 19-1
+  for (const p of Object.values(estado.perfiles)) {
+    const us = Object.values(p.unidades || {});
+    const mejor = us.slice().sort((a, b) => (b.ultimo.wins - a.ultimo.wins) || (a.ultimo.losses - b.ultimo.losses))[0];
+    if (!mejor) continue;
+    const w = mejor.ultimo.wins, l = mejor.ultimo.losses;
+    if ((w === 20 && l === 0) || (w === 19 && l === 1)) { if (!p.top) { p.top = true; p.topMotivo = w + '-' + l; p.topDesde = new Date().toISOString(); } }
+  }
   fs.mkdirSync(path.dirname(ESTADO), { recursive: true });
   fs.writeFileSync(ESTADO, Crypto.encrypt(JSON.stringify(estado, null, 2), KEY) + '\n');
 
   const ps = Object.values(estado.perfiles);
-  let total = 0, m3 = 0, m4 = 0, top = 0;
-  for (const p of ps) for (const u of Object.values(p.unidades || {})) { total++; if (u.build && u.build.metaHecha === 'V3') m3++; if (u.build && u.build.metaHecha === 'V4') m4++; if ((u.puntos || 0) >= 150) top++; }
-  const md = `### Resumen\n- perfiles totales: ${ps.length}\n- unidades totales: ${total}\n- metas logradas: V3 ${m3} · V4 ${m4}\n- unidades con puntaje ideal (>=150): ${top}\n`;
-  console.log(`Resumen: perfiles ${ps.length} | unidades ${total} | V3 ${m3} V4 ${m4} | ideales ${top}`);
+  let total = 0, m3 = 0, m4 = 0, top = 0, tops = 0;
+  for (const p of ps) { if (p.top) tops++; for (const u of Object.values(p.unidades || {})) { total++; if (u.build && u.build.metaHecha === 'V3') m3++; if (u.build && u.build.metaHecha === 'V4') m4++; if ((u.puntos || 0) >= 150) top++; } }
+  const md = `### Resumen\n- perfiles totales: ${ps.length}\n- perfiles top: ${tops}\n- unidades totales: ${total}\n- metas logradas: V3 ${m3} · V4 ${m4}\n- unidades con puntaje ideal (>=150): ${top}\n`;
+  console.log(`Resumen: perfiles ${ps.length} | top ${tops} | unidades ${total} | V3 ${m3} V4 ${m4} | ideales ${top}`);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
 })().catch(e => { console.error('ERROR:', e && e.message || e); process.exit(1); });

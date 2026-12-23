@@ -19,6 +19,14 @@ on:
         description: "solo un perfil (vacio = todos)"
         required: false
         default: ""
+      solo_top:
+        description: "entrenar solo perfiles top"
+        required: true
+        type: choice
+        default: "si"
+        options:
+          - "si"
+          - "no"
   schedule:
     - cron: "0 12 * * *"
 
@@ -50,6 +58,7 @@ jobs:
           USAR_EXTRA: ${{ github.event.inputs.extra || 'si' }}
           MAX_RONDAS: ${{ github.event.inputs.rondas || '20' }}
           SOLO_PERFIL: ${{ github.event.inputs.perfil || '' }}
+          SOLO_TOP: ${{ github.event.inputs.solo_top || 'si' }}
         run: node scripts/worker_proceso.js
       - name: publicar
         if: always()

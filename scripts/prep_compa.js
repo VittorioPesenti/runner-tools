@@ -15,7 +15,8 @@ nombres.forEach((u, idx) => {
   const top = us.slice().sort((a, b) => (b.ultimo.wins - a.ultimo.wins) || (a.ultimo.losses - b.ultimo.losses))[0];
   if (!top) return;
   const w = top.ultimo.wins, l = top.ultimo.losses;
-  if (((w === 20 && l === 0) || (w === 19 && l === 1) || (w === 18 && l === 2)) && us.length < 3) arr.push({ i: String(idx + 1) });
+  const califica = p.top === true || (w === 20 && l === 0) || (w === 19 && l === 1) || (w === 18 && l === 2);
+  if (califica && us.length < 3) arr.push({ i: String(idx + 1) });
 });
 console.log('Perfiles objetivo:', arr.length);
 if (process.env.GITHUB_OUTPUT) {
