@@ -1,0 +1,71 @@
+name: tarea-b
+
+on:
+  workflow_dispatch:
+    inputs:
+      extra:
+        description: "usar extra"
+        required: true
+        type: choice
+        default: "si"
+        options:
+          - "si"
+          - "no"
+      rondas:
+        description: "maximo de rondas"
+        required: true
+        default: "20"
+      perfil:
+        description: "solo un perfil (vacio = todos)"
+        required: false
+        default: ""
+  schedule:
+    - cron: "0 12 * * *"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: tarea-b
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: run
+        env:
+          APP_HOST: ${{ secrets.HOST }}
+          APP_PASS: ${{ secrets.PASS }}
+          STATE_KEY: ${{ secrets.KEY }}
+          USAR_EXTRA: ${{ github.event.inputs.extra || 'si' }}
+          MAX_RONDAS: ${{ github.event.inputs.rondas || '20' }}
+          SOLO_PERFIL: ${{ github.event.inputs.perfil || '' }}
+        run: node scripts/worker_proceso.js
+      - name: publicar
+        if: always()
+        run: |
+          set -e
+          git config user.name "bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add estado/registro.enc
+          if git diff --cached --quiet; then
+            echo "sin cambios"
+          else
+            git commit -m "datos" || true
+            for k in 1 2 3 4 5; do
+              if git push origin HEAD:main; then break; fi
+              sleep $((k * 4))
+              git fetch origin main || true
+              git merge -X ours --no-edit origin/main || true
+            done
+          fi

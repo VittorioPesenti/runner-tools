@@ -1,0 +1,138 @@
+name: tarea-a
+
+on:
+  workflow_dispatch:
+    inputs:
+      lote:
+        description: "lotes en paralelo (1-10)"
+        required: true
+        default: "2"
+      modo:
+        description: "alta automatica"
+        required: true
+        type: choice
+        default: "si"
+        options:
+          - "si"
+          - "no"
+      limite:
+        description: "nivel limite"
+        required: true
+        default: "20"
+      procesar:
+        description: "procesar unidad"
+        required: true
+        type: choice
+        default: "si"
+        options:
+          - "si"
+          - "no"
+      extra:
+        description: "usar extra"
+        required: true
+        type: choice
+        default: "si"
+        options:
+          - "si"
+          - "no"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: tarea-a
+  cancel-in-progress: false
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      matriz: ${{ steps.m.outputs.matriz }}
+    steps:
+      - name: calc
+        id: m
+        env:
+          N: ${{ github.event.inputs.lote || '2' }}
+        run: |
+          N=$(echo "$N" | tr -cd '0-9')
+          [ -z "$N" ] && N=2
+          [ "$N" -lt 1 ] && N=1
+          [ "$N" -gt 10 ] && N=10
+          M=$(node -e "const n=$N;console.log(JSON.stringify(Array.from({length:n},(_,i)=>({i:String(i+1)}))))")
+          echo "matriz=$M" >> "$GITHUB_OUTPUT"
+
+  lote:
+    name: "lote ${{ matrix.i }}"
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        include: ${{ fromJSON(needs.prep.outputs.matriz) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: run
+        env:
+          APP_HOST: ${{ secrets.HOST }}
+          APP_PASS: ${{ secrets.PASS }}
+          STATE_KEY: ${{ secrets.KEY }}
+          ID_LOTE: ${{ matrix.i }}
+          MODO_ALTA: ${{ github.event.inputs.modo || 'si' }}
+          NIVEL_MAX: ${{ github.event.inputs.limite || '20' }}
+          PROCESAR: ${{ github.event.inputs.procesar || 'si' }}
+          USAR_EXTRA: ${{ github.event.inputs.extra || 'si' }}
+          OUT_DIR: .trabajo
+        run: node scripts/worker_alta.js
+      - name: subir
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r-${{ matrix.i }}
+          path: .trabajo/res_${{ matrix.i }}.json
+          if-no-files-found: warn
+
+  cerrar:
+    name: cerrar
+    needs: lote
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: r-*
+          path: .trabajo/artefactos
+      - name: merge
+        env:
+          STATE_KEY: ${{ secrets.KEY }}
+        run: |
+          set -e
+          node scripts/consolidar.js
+          git config user.name "bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add estado/registro.enc
+          if git diff --cached --quiet; then
+            echo "sin cambios"
+          else
+            git commit -m "datos" || true
+            for k in 1 2 3 4 5; do
+              if git push origin HEAD:main; then break; fi
+              sleep $((k * 4))
+              git fetch origin main || true
+              git merge -X ours --no-edit origin/main || true
+            done
+          fi

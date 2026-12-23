@@ -1,0 +1,77 @@
+'use strict';
+// Consolida los artefactos cifrados de los lotes en estado/registro.enc (cifrado).
+const fs = require('fs');
+const path = require('path');
+const Crypto = require('./crypto.js');
+
+const OUT = process.env.OUT_DIR || '.trabajo';
+const ART = path.join(OUT, 'artefactos');
+const RAIZ = path.join(__dirname, '..');
+const ESTADO = path.join(RAIZ, 'estado', 'registro.enc');
+const KEY = process.env.STATE_KEY || '';
+
+function buscar(dir) {
+  const res = [];
+  if (!fs.existsSync(dir)) return res;
+  for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, f.name);
+    if (f.isDirectory()) res.push(...buscar(p));
+    else if (/^res_\d+\.json$/.test(f.name)) res.push(p);
+  }
+  return res;
+}
+function compactar(h) { const w = h.filter(x => x.ok).length; return { rondas: h.length, ok: w, no: h.length - w }; }
+
+(async () => {
+  if (!KEY) throw new Error('config');
+  let estado;
+  if (fs.existsSync(ESTADO)) estado = JSON.parse(Crypto.decrypt(fs.readFileSync(ESTADO, 'utf8'), KEY));
+  else estado = { perfiles: {}, hallazgos: [], errores: [] };
+  estado.perfiles = estado.perfiles || {}; estado.hallazgos = estado.hallazgos || []; estado.errores = estado.errores || [];
+
+  const archivos = buscar(ART).sort();
+  console.log('Artefactos:', archivos.length);
+  for (const f of archivos) {
+    let out; try { out = JSON.parse(Crypto.decrypt(fs.readFileSync(f, 'utf8'), KEY)); } catch (e) { console.log('  artefacto ilegible'); continue; }
+    const lote = out.lote || '?';
+    if (out.error && !out.perfil) { estado.errores.push(`L${lote}: ${out.error}`); console.log(`  L${lote}: sin perfil`); continue; }
+    if (!out.perfil || !out.perfil.usuario) { console.log(`  L${lote}: sin perfil`); continue; }
+    const u = out.perfil.usuario;
+    const p = estado.perfiles[u] || { usuario: u, creado: out.perfil.creado, unidades: {} };
+    let clave = out.perfil.clave || null;
+    if (clave) { try { clave = Crypto.decrypt(clave, KEY); } catch (e) { clave = p.clave || null; } }
+    p.clave = clave || p.clave || null;
+    p.coins = out.perfil.coins != null ? out.perfil.coins : p.coins;
+    p.origen = `L${lote}`; p.ultima = out.fin || new Date().toISOString();
+    p.unidades = p.unidades || {};
+    p.candidatos = (out.candidatos || []).map(x => ({ id: x.id, g: x.genero, n: x.n, s: x.stats1, score: x.score, pet: x.primerGrandeTipo || null, petNv: x.primerGrande || null }));
+    if (out.hallazgo) {
+      const h = estado.hallazgos.find(h => h.perfil === u && h.id === out.hallazgo.id);
+      if (!h) estado.hallazgos.push({ perfil: u, id: out.hallazgo.id, tipo: out.hallazgo.primerGrandeTipo, nivel: out.hallazgo.primerGrande, stats1: out.hallazgo.stats1, unidad: out.unidad ? out.unidad.nombre : null, fecha: out.fin || new Date().toISOString() });
+      else if (out.unidad && !h.unidad) h.unidad = out.unidad.nombre;
+    }
+    if (out.unidad) {
+      const b = out.unidad; const pr = b.proceso || null;
+      const reg = p.unidades[b.nombre] || { nombre: b.nombre, id: b.id, look: b.look, meta: b.meta, nivelMeta: b.nivelMeta, procesos: [] };
+      reg.id = b.id; reg.look = b.look || reg.look; reg.meta = b.meta; reg.nivelMeta = b.nivelMeta;
+      reg.build = b.build || reg.build;
+      reg.ultimo = pr && pr.estado ? pr.estado : (b.inicio || reg.ultimo);
+      if (pr) {
+        reg.procesos = reg.procesos || [];
+        reg.procesos.push({ fecha: out.fin || new Date().toISOString(), picks: (pr.picks || []).map(x => ({ nivel: x.nivel, pick: x.pick, motivo: x.motivo, bonus: (x.bonus || []).map(y => y.name) })), resumen: compactar(pr.hist || []) });
+      }
+      p.unidades[b.nombre] = reg;
+    }
+    estado.perfiles[u] = p;
+    console.log(`  L${lote}: ${out.unidad ? 'unidad N' + (p.unidades[out.unidad.nombre].ultimo.level) + ' ' + p.unidades[out.unidad.nombre].ultimo.wins + '-' + p.unidades[out.unidad.nombre].ultimo.losses + ' meta=' + (out.unidad.build.metaHecha || 'pendiente') : (out.hallazgo ? 'hallazgo ' + out.hallazgo.primerGrandeTipo + '@N' + out.hallazgo.primerGrande : 'sin hallazgo')}`);
+  }
+  fs.mkdirSync(path.dirname(ESTADO), { recursive: true });
+  fs.writeFileSync(ESTADO, Crypto.encrypt(JSON.stringify(estado, null, 2), KEY) + '\n');
+
+  const ps = Object.values(estado.perfiles);
+  let unidades = 0, m3 = 0, m4 = 0;
+  for (const p of ps) for (const u of Object.values(p.unidades || {})) { unidades++; if (u.build && u.build.metaHecha === 'V3') m3++; if (u.build && u.build.metaHecha === 'V4') m4++; }
+  const md = `### Resumen\n- perfiles totales: ${ps.length}\n- unidades totales: ${unidades}\n- metas logradas: V3 ${m3} · V4 ${m4}\n`;
+  console.log(`Resumen: perfiles ${ps.length} | unidades ${unidades} | V3 ${m3} V4 ${m4}`);
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+})().catch(e => { console.error('ERROR:', e && e.message || e); process.exit(1); });
