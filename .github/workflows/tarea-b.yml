@@ -27,7 +27,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: tarea-b
+  group: registro
   cancel-in-progress: false
 
 jobs:

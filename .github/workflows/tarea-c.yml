@@ -1,0 +1,137 @@
+name: tarea-c
+
+# Refuerzos: para los perfiles cuyo mejor registro es 19-1 o 18-2, da de alta compañeros
+# hasta MAX_UNIDADES por perfil (eligiendo los mejores futuros disponibles) y los procesa.
+
+on:
+  workflow_dispatch:
+    inputs:
+      procesar:
+        description: "procesar unidades nuevas"
+        required: true
+        type: choice
+        default: "si"
+        options:
+          - "si"
+          - "no"
+      extra:
+        description: "usar extra (si quedan monedas)"
+        required: true
+        type: choice
+        default: "si"
+        options:
+          - "si"
+          - "no"
+      max_unidades:
+        description: "maximo de unidades por perfil"
+        required: true
+        default: "3"
+      rondas:
+        description: "maximo de rondas por unidad"
+        required: true
+        default: "20"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: registro
+  cancel-in-progress: false
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      matriz: ${{ steps.m.outputs.matriz }}
+      total: ${{ steps.m.outputs.total }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: calc
+        id: m
+        env:
+          STATE_KEY: ${{ secrets.KEY }}
+        run: node scripts/prep_compa.js
+
+  compa:
+    name: "c ${{ matrix.i }}"
+    needs: prep
+    if: ${{ needs.prep.outputs.total != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 30
+      matrix:
+        include: ${{ fromJSON(needs.prep.outputs.matriz) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: run
+        env:
+          APP_HOST: ${{ secrets.HOST }}
+          APP_PASS: ${{ secrets.PASS }}
+          STATE_KEY: ${{ secrets.KEY }}
+          PERFIL_IDX: ${{ matrix.i }}
+          MAX_UNIDADES: ${{ github.event.inputs.max_unidades || '3' }}
+          PROCESAR: ${{ github.event.inputs.procesar || 'si' }}
+          USAR_EXTRA: ${{ github.event.inputs.extra || 'si' }}
+          MAX_RONDAS: ${{ github.event.inputs.rondas || '20' }}
+          OUT_DIR: .trabajo
+        run: node scripts/worker_compa.js
+      - name: subir
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc-${{ matrix.i }}
+          path: .trabajo/res_c_${{ matrix.i }}.json
+          if-no-files-found: warn
+
+  cerrar:
+    name: cerrar
+    needs: [prep, compa]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: rc-*
+          path: .trabajo/artefactos
+      - name: merge
+        env:
+          STATE_KEY: ${{ secrets.KEY }}
+        run: |
+          set -e
+          node scripts/consolidar.js
+          git config user.name "bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add estado/registro.enc
+          if git diff --cached --quiet; then
+            echo "sin cambios"
+          else
+            git commit -m "datos" || true
+            for k in 1 2 3 4 5; do
+              if git push origin HEAD:main; then break; fi
+              sleep $((k * 4))
+              git fetch origin main || true
+              git merge -X ours --no-edit origin/main || true
+            done
+          fi

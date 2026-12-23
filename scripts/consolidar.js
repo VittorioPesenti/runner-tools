@@ -1,5 +1,6 @@
 'use strict';
-// Consolida los artefactos cifrados de los lotes en estado/registro.enc (cifrado).
+// Consolida los artefactos cifrados de lotes (res_N.json) y compañeros (res_c_N.json)
+// en estado/registro.enc (cifrado).
 const fs = require('fs');
 const path = require('path');
 const Crypto = require('./crypto.js');
@@ -16,7 +17,7 @@ function buscar(dir) {
   for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, f.name);
     if (f.isDirectory()) res.push(...buscar(p));
-    else if (/^res_\d+\.json$/.test(f.name)) res.push(p);
+    else if (/^res_(?:c_)?\d+\.json$/.test(f.name)) res.push(p);
   }
   return res;
 }
@@ -33,18 +34,23 @@ function compactar(h) { const w = h.filter(x => x.ok).length; return { rondas: h
   console.log('Artefactos:', archivos.length);
   for (const f of archivos) {
     let out; try { out = JSON.parse(Crypto.decrypt(fs.readFileSync(f, 'utf8'), KEY)); } catch (e) { console.log('  artefacto ilegible'); continue; }
+    const compa = out.tipo === 'compa';
     const lote = out.lote || '?';
-    if (out.error && !out.perfil) { estado.errores.push(`L${lote}: ${out.error}`); console.log(`  L${lote}: sin perfil`); continue; }
-    if (!out.perfil || !out.perfil.usuario) { console.log(`  L${lote}: sin perfil`); continue; }
+    const etiqueta = compa ? 'P' + out.idx : 'L' + lote;
+    if (out.error && !out.perfil) { estado.errores.push(`${etiqueta}: ${out.error}`); console.log(`  ${etiqueta}: sin perfil`); continue; }
+    if (!out.perfil || !out.perfil.usuario) { console.log(`  ${etiqueta}: sin perfil`); continue; }
     const u = out.perfil.usuario;
-    const p = estado.perfiles[u] || { usuario: u, creado: out.perfil.creado, unidades: {} };
-    let clave = out.perfil.clave || null;
-    if (clave) { try { clave = Crypto.decrypt(clave, KEY); } catch (e) { clave = p.clave || null; } }
-    p.clave = clave || p.clave || null;
-    p.coins = out.perfil.coins != null ? out.perfil.coins : p.coins;
-    p.origen = `L${lote}`; p.ultima = out.fin || new Date().toISOString();
+    const p = estado.perfiles[u] || { usuario: u, creado: out.perfil.creado || new Date().toISOString(), unidades: {} };
+    if (out.perfil.clave) {
+      let clave = out.perfil.clave;
+      try { clave = Crypto.decrypt(clave, KEY); } catch (e) { clave = p.clave || null; }
+      p.clave = clave || p.clave || null;
+    }
+    if (out.perfil.coins != null) p.coins = out.perfil.coins;
+    if (!compa) p.origen = `L${lote}`;
+    p.ultima = out.fin || new Date().toISOString();
     p.unidades = p.unidades || {};
-    p.candidatos = (out.candidatos || []).map(x => ({ id: x.id, g: x.genero, n: x.n, s: x.stats1, score: x.score, pet: x.primerGrandeTipo || null, petNv: x.primerGrande || null, pts: x.puntos, arq: x.arq }));
+    if (Array.isArray(out.candidatos)) p.candidatos = out.candidatos.map(x => ({ id: x.id, g: x.genero, n: x.n, s: x.stats1, score: x.score, pet: x.primerGrandeTipo || null, petNv: x.primerGrande || null, pts: x.puntos, arq: x.arq }));
     const unidades = out.unidades || (out.unidad ? [out.unidad] : []);
     if (out.hallazgo) {
       const h = estado.hallazgos.find(h => h.perfil === u && h.id === out.hallazgo.id);
@@ -67,7 +73,7 @@ function compactar(h) { const w = h.filter(x => x.ok).length; return { rondas: h
     }
     estado.perfiles[u] = p;
     const resTxt = unidades.map(x => { const e = p.unidades[x.nombre].ultimo; return `unidad N${e.level} ${e.wins}-${e.losses} pts=${x.puntos} meta=${(x.build && x.build.metaHecha) || 'pendiente'}`; }).join(' + ');
-    console.log(`  L${lote}: ${unidades.length ? resTxt : (out.hallazgo ? 'hallazgo ' + out.hallazgo.primerGrandeTipo + '@N' + out.hallazgo.primerGrande : 'sin hallazgo')}`);
+    console.log(`  ${etiqueta}: ${unidades.length ? resTxt : (out.hallazgo ? 'hallazgo ' + out.hallazgo.primerGrandeTipo + '@N' + out.hallazgo.primerGrande : 'sin hallazgo')}`);
   }
   fs.mkdirSync(path.dirname(ESTADO), { recursive: true });
   fs.writeFileSync(ESTADO, Crypto.encrypt(JSON.stringify(estado, null, 2), KEY) + '\n');
