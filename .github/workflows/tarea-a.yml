@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       lote:
-        description: "lotes en paralelo (1-60)"
+        description: "lotes en paralelo (1-120)"
         required: true
         default: "2"
       modo:
@@ -66,7 +66,7 @@ jobs:
           N=$(echo "$N" | tr -cd '0-9')
           [ -z "$N" ] && N=2
           [ "$N" -lt 1 ] && N=1
-          [ "$N" -gt 60 ] && N=60
+          [ "$N" -gt 120 ] && N=120
           M=$(node -e "const n=$N;console.log(JSON.stringify(Array.from({length:n},(_,i)=>({i:String(i+1)}))))")
           echo "matriz=$M" >> "$GITHUB_OUTPUT"
 
