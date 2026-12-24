@@ -21,6 +21,15 @@ const PROC = bool(env.PROCESAR, true);
 const EXTRA = bool(env.USAR_EXTRA, true);
 const MAX_R = Number(env.MAX_RONDAS || 20);
 const MUESTRAS = Number(env.MUESTRAS || 100);
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+async function conectarReintento(usuario) {
+  let last;
+  for (let t = 0; t < 4; t++) {
+    try { return await api.conectar(usuario, PASS); }
+    catch (e) { last = e; if (e.status === 429 || /ocupado/i.test(e.message)) { await sleep(7000 + Math.floor(Math.random() * 5000)); continue; } throw e; }
+  }
+  throw last;
+}
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
@@ -33,7 +42,7 @@ const MUESTRAS = Number(env.MUESTRAS || 100);
     const usuario = nombres[IDX - 1];
     if (!usuario) throw new Error('idx');
     out.perfil = { usuario };
-    const cli = await api.conectar(usuario, PASS);
+    const cli = await conectarReintento(usuario);
     const g0 = await cli.get(api.EP.list0);
     const g1 = await cli.get(api.EP.list1);
     const team = await cli.get(api.EP.team);
