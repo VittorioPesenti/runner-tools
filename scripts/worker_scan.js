@@ -85,5 +85,6 @@ const LOG_MIN = Number(env.LOG_MIN || 150);
     }
     out.fin = new Date().toISOString(); guardar();
     console.log(`S${BLOQUE}: perfiles ${ok}/${HASTA - DESDE + 1} | errores ${err} | hits ${hits}`);
+    if (out.errores.length) console.log(`S${BLOQUE}: muestra errores: ${out.errores.slice(0, 2).join(' | ').slice(0, 200)}`);
   } catch (e) { out.error = (e && e.message) || String(e); out.fin = new Date().toISOString(); try { guardar(); } catch (_) {} console.log('S' + BLOQUE + ' error ' + out.error); }
 })();
