@@ -1,0 +1,62 @@
+name: tarea-e
+
+# Consulta el estado de torneo de las unidades de los perfiles TOP.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      matriz: ${{ steps.m.outputs.matriz }}
+      total: ${{ steps.m.outputs.total }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: calc
+        id: m
+        env:
+          STATE_KEY: ${{ secrets.KEY }}
+        run: node scripts/prep_top.js
+
+  tour:
+    name: "t ${{ matrix.i }}"
+    needs: prep
+    if: ${{ needs.prep.outputs.total != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 30
+      matrix:
+        include: ${{ fromJSON(needs.prep.outputs.matriz) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: run
+        env:
+          APP_HOST: ${{ secrets.HOST }}
+          APP_PASS: ${{ secrets.PASS }}
+          STATE_KEY: ${{ secrets.KEY }}
+          PERFIL_IDX: ${{ matrix.i }}
+          OUT_DIR: .trabajo
+        run: node scripts/worker_torneo.js
+      - name: subir
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rt-${{ matrix.i }}
+          path: .trabajo/res_t_${{ matrix.i }}.json
+          if-no-files-found: warn
