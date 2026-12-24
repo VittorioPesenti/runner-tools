@@ -44,7 +44,7 @@ jobs:
         id: m
         env:
           STATE_KEY: ${{ secrets.KEY }}
-          TAM_LOTE: "15"
+          TAM_LOTE: "12"
         run: node scripts/prep_scan.js
 
   scan:

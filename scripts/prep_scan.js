@@ -5,8 +5,8 @@ const path = require('path');
 const Crypto = require('./crypto.js');
 const KEY = process.env.STATE_KEY || '';
 if (!KEY) { console.error('config'); process.exit(1); }
-// 15 por bloque: el servidor limita ~20 logins por IP en poco tiempo (con 40 fallaba la mitad)
-const TAM = Math.max(5, Math.min(100, Number(process.env.TAM_LOTE || 15)));
+// 12 por bloque: el servidor limita ~20 logins por IP en poco tiempo (con 40 fallaba la mitad)
+const TAM = Math.max(5, Math.min(100, Number(process.env.TAM_LOTE || 12)));
 const ESTADO = path.join(__dirname, '..', 'estado', 'registro.enc');
 const estado = JSON.parse(Crypto.decrypt(fs.readFileSync(ESTADO, 'utf8'), KEY));
 const nombres = Object.keys(estado.perfiles || {});
