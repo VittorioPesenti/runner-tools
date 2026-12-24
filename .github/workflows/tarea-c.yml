@@ -56,6 +56,7 @@ jobs:
         id: m
         env:
           STATE_KEY: ${{ secrets.KEY }}
+          MAX_UNIDADES: ${{ github.event.inputs.max_unidades || '3' }}
         run: node scripts/prep_compa.js
 
   compa:
