@@ -1,8 +1,8 @@
 name: tarea-b
 
 # Flujo automático de las cuentas TOP:
-#   - cada 4 horas (cron) y también a mano
-#   - por cada perfil TOP (en paralelo, 1 job por perfil): entrena a sus 3 unidades,
+#   - al terminar el torneo (cron) y también a mano
+#   - por cada perfil TOP (en paralelo, 1 job por perfil): entrena a sus unidades,
 #     elige mejoras de nivel, usa hospital si hay monedas, gestiona "renacer" (mismo futuro)
 #     si ganó un torneo, y las inscribe en el torneo del día.
 
@@ -26,9 +26,14 @@ on:
         required: false
         default: ""
   schedule:
-    - cron: "17 */4 * * *"
-    # Entrenamiento extra justo después del posible reinicio diario (~01:00 UTC)
-    - cron: "47 1 * * *"
+    # Entrenar recién cuando terminó el torneo del día (final ~16:00 UTC):
+    # así los campeones renacen/pasan de liga antes de jugar los combates del día.
+    # Varias pasadas después de las 16:00 UTC por si GitHub atrasa el cron; las
+    # pasadas extra no gastan combates porque ya no quedan.
+    - cron: "17 16 * * *"
+    - cron: "17 17 * * *"
+    - cron: "17 18 * * *"
+    - cron: "17 19 * * *"
 
 permissions:
   contents: write
