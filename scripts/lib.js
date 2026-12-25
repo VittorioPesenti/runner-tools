@@ -118,6 +118,7 @@ async function procesarUnidad(api, sim, nombre, build, opts = {}) {
   const tag = opts.tag || 'u';
   const maxRondas = opts.maxRondas != null ? opts.maxRondas : 20;
   const muestras = opts.muestras || 100;
+  const reserva = Number(opts.reserva || 0);
   const hist = []; const picks = [];
   let st = await api.get(EP.unit + enc(nombre));
   sincronizar(build, st);
@@ -173,7 +174,7 @@ async function procesarUnidad(api, sim, nombre, build, opts = {}) {
       st = st2; sincronizar(build, st); rondas++;
       continue;
     }
-    if (opts.usarExtra && st.canHospital && !st.hospUsed && st.coins >= st.hospCost && extraLocal < 1) {
+    if (opts.usarExtra && st.canHospital && !st.hospUsed && st.coins - st.hospCost >= reserva && extraLocal < 1) {
       try {
         await api.post(EP.aid, { name: nombre });
         extraLocal++; log(`  [${tag}] extra aplicado (${st.hospCost})`);

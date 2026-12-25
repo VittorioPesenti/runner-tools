@@ -17,6 +17,10 @@ const EXTRA = bool(env.USAR_EXTRA, true);
 const MAX_R = Number(env.MAX_RONDAS || 20);
 const MUESTRAS = Number(env.MUESTRAS || 100);
 const SOLO_ESTADO = bool(env.SOLO_ESTADO, false);
+const RESERVA = Number(env.COLCHON_MONEDAS || 30);
+const LIGAS = Buffer.from('UGFkYXdhbnxHb2xwZWFkb3IgZGVsIERlc2llcnRvfEFycmFuY2Fkb3IgZGUgVGlyaXRhc3xCb2ZldGFkYSBkZSBOb3JyaXN8UHXDsW8gZGUgQWNlcm98TGxhbWEgVmVuZ2Fkb3JhfEFsbWEgZGUgQmVyc2Vya3xIZW1vZ29ibGlufFRyYWfDs24gZGUgU2FibGVzfELDrWNlcHMgZGUgU2F0w6FufERlbnRpc3RhIGRlbCBDYW9zfExleWVuZGEgQnJ1dGFs', 'base64').toString('utf8').split('|');
+const rangoLiga = (l) => { const i = LIGAS.indexOf(l); return i < 0 ? 0 : i; };
+const mejorClave = (a, b) => { if (!b) return true; for (let i = 0; i < a.length; i++) { if (a[i] !== b[i]) return a[i] > b[i]; } return false; };
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
@@ -33,6 +37,12 @@ const SOLO_ESTADO = bool(env.SOLO_ESTADO, false);
     if (!p.top) { out.fin = new Date().toISOString(); guardar(); console.log(`P${IDX}: no top`); return; }
     const cli = await api.conectar(usuario, PASS);
     const sim = await L.cargarSim();
+    let topNombre = null, topClave = null;
+    for (const [n, br] of Object.entries(p.unidades || {})) {
+      const s = br.ultimo || {};
+      const clave = [rangoLiga(s.league), s.level || 0, (s.wins || 0) - (s.losses || 0), s.wins || 0, br.puntos || 0];
+      if (mejorClave(clave, topClave)) { topClave = clave; topNombre = n; }
+    }
     let k = 0;
     for (const [nombre, br] of Object.entries(p.unidades || {})) {
       k++;
@@ -43,7 +53,7 @@ const SOLO_ESTADO = bool(env.SOLO_ESTADO, false);
         L.sincronizar(build, st);
         const inicio = { level: st.level, hp: st.hp, str: st.str, agi: st.agi, spd: st.spd, sk: st.sk, league: st.league, wins: st.wins, losses: st.losses, fights: st.fights, wounds: st.wounds, xp: st.xp, xpNeeded: st.xpNeeded, coins: st.coins, rebirth: !!st.rebirth };
         let ev = await L.registrarEvento(cli, nombre);
-        const r = SOLO_ESTADO ? { estado: st, hist: [], picks: [] } : await L.procesarUnidad(cli, sim, nombre, build, { usarExtra: EXTRA, maxRondas: MAX_R, muestras: MUESTRAS, log: (s) => console.log(`P${IDX}` + s), tag: 'u' + k });
+        const r = SOLO_ESTADO ? { estado: st, hist: [], picks: [] } : await L.procesarUnidad(cli, sim, nombre, build, { usarExtra: EXTRA, maxRondas: MAX_R, muestras: MUESTRAS, reserva: nombre === topNombre ? 0 : RESERVA, log: (s) => console.log(`P${IDX}` + s), tag: 'u' + k });
         ev = await L.registrarEvento(cli, nombre);
         const e = r.estado || st;
         console.log(`P${IDX}: u${k} fin N${e.level} ${e.hp}hp ${e.str}/${e.agi}/${e.spd} ${e.wins}-${e.losses} liga=${e.league} reb=${!!e.rebirth} extra=${e.coins} evento=${ev}`);

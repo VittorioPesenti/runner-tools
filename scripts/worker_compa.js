@@ -21,6 +21,7 @@ const PROC = bool(env.PROCESAR, true);
 const EXTRA = bool(env.USAR_EXTRA, true);
 const MAX_R = Number(env.MAX_RONDAS || 20);
 const MUESTRAS = Number(env.MUESTRAS || 100);
+const RESERVA = Number(env.COLCHON_MONEDAS || 30);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 async function conectarReintento(usuario) {
   let last;
@@ -80,7 +81,7 @@ async function conectarReintento(usuario) {
       if (PROC) {
         const log = (s) => console.log('P' + IDX + s);
         try {
-          const r = await L.procesarUnidad(cli, sim, st.name, build, { usarExtra: EXTRA, maxRondas: MAX_R, muestras: MUESTRAS, log, tag: 'c' + k });
+          const r = await L.procesarUnidad(cli, sim, st.name, build, { usarExtra: EXTRA, maxRondas: MAX_R, muestras: MUESTRAS, reserva: RESERVA, log, tag: 'c' + k });
           u.build = build; u.proceso = { estado: r.estado, hist: r.hist, picks: r.picks };
           const e2 = r.estado;
           console.log(`P${IDX}: compa #${k} fin N${e2.level} ${e2.wins}-${e2.losses} ${e2.hp}hp ${e2.str}/${e2.agi}/${e2.spd} meta=${build.metaHecha || 'pendiente'}`);
