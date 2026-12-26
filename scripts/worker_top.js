@@ -43,13 +43,16 @@ const compararClave = (a, b) => { for (let i = 0; i < a.length; i++) { if (a[i] 
     const sim = await L.cargarSim();
     const evitar = new Set();
     for (const pp of Object.values(estado.perfiles || {})) for (const nn of Object.keys(pp.unidades || {})) evitar.add(nn);
-    const topGasto = Object.entries(p.unidades || {})
-      .map(([n, br]) => ({ n, clave: claveUnidad(br) }))
-      .sort((a, b) => compararClave(a.clave, b.clave))
-      .slice(0, MAX_TOP_GASTO)
-      .map(x => x.n);
+    const prioridad = (br) => { const t = br.titulos || 0, s = br.subcampeonatos || 0; return [t > 0 ? 2 : 0, t, s > 0 ? 1 : 0, s]; };
+    const cmpUnidad = (a, b) => {
+      const pa = prioridad(a.br), pb = prioridad(b.br);
+      for (let i = 0; i < pa.length; i++) { if (pa[i] !== pb[i]) return pb[i] - pa[i]; }
+      return compararClave(claveUnidad(a.br), claveUnidad(b.br));
+    };
+    const ordenados = Object.entries(p.unidades || {}).map(([n, br]) => ({ n, br })).sort(cmpUnidad);
+    const topGasto = ordenados.slice(0, MAX_TOP_GASTO).map(x => x.n);
     let k = 0;
-    for (const [nombre, br] of Object.entries(p.unidades || {})) {
+    for (const { n: nombre, br } of ordenados) {
       if (SOLO_UNIDAD && nombre !== SOLO_UNIDAD) continue;
       k++;
       try {
