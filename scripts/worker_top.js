@@ -17,6 +17,7 @@ const EXTRA = bool(env.USAR_EXTRA, true);
 const MAX_R = Number(env.MAX_RONDAS || 20);
 const MUESTRAS = Number(env.MUESTRAS || 100);
 const SOLO_ESTADO = bool(env.SOLO_ESTADO, false);
+const SOLO_UNIDAD = String(env.UNIDAD || '').trim();
 const RESERVA = Number(env.COLCHON_MONEDAS || 30);
 const MAX_TOP_GASTO = Math.max(1, Number(env.MAX_TOP_GASTO || 2));
 const LIGAS = Buffer.from('UGFkYXdhbnxHb2xwZWFkb3IgZGVsIERlc2llcnRvfEFycmFuY2Fkb3IgZGUgVGlyaXRhc3xCb2ZldGFkYSBkZSBOb3JyaXN8UHXDsW8gZGUgQWNlcm98TGxhbWEgVmVuZ2Fkb3JhfEFsbWEgZGUgQmVyc2Vya3xIZW1vZ29ibGlufFRyYWfDs24gZGUgU2FibGVzfELDrWNlcHMgZGUgU2F0w6FufERlbnRpc3RhIGRlbCBDYW9zfExleWVuZGEgQnJ1dGFs', 'base64').toString('utf8').split('|');
@@ -46,6 +47,7 @@ const compararClave = (a, b) => { for (let i = 0; i < a.length; i++) { if (a[i] 
       .map(x => x.n);
     let k = 0;
     for (const [nombre, br] of Object.entries(p.unidades || {})) {
+      if (SOLO_UNIDAD && nombre !== SOLO_UNIDAD) continue;
       k++;
       try {
         const st = await cli.get(api.EP.unit + encodeURIComponent(nombre));
@@ -53,7 +55,8 @@ const compararClave = (a, b) => { for (let i = 0; i < a.length; i++) { if (a[i] 
         build.name = nombre;
         L.sincronizar(build, st);
         const inicio = { level: st.level, hp: st.hp, str: st.str, agi: st.agi, spd: st.spd, sk: st.sk, league: st.league, wins: st.wins, losses: st.losses, fights: st.fights, wounds: st.wounds, xp: st.xp, xpNeeded: st.xpNeeded, coins: st.coins, rebirth: !!st.rebirth };
-        let ev = br.sinTorneo ? await L.registrarEvento(cli, nombre, false) : await L.registrarEvento(cli, nombre);
+        let ev = await L.registrarEvento(cli, nombre, !br.sinTorneo);
+        if (br.sinTorneo) ev = false;
         const posTop = topGasto.indexOf(nombre);
         const usarExtraUnidad = EXTRA && posTop >= 0;
         const r = SOLO_ESTADO ? { estado: st, hist: [], picks: [] } : await L.procesarUnidad(cli, sim, nombre, build, { usarExtra: usarExtraUnidad, maxRondas: MAX_R, muestras: MUESTRAS, reserva: posTop === 0 ? 0 : RESERVA, log: (s) => console.log(`P${IDX}` + s), tag: 'u' + k });
