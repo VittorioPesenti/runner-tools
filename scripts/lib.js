@@ -162,9 +162,15 @@ async function procesarUnidad(api, sim, nombre, build, opts = {}) {
         // usar los stats reales que muestra la lista (hp/str/agi/spd) sobre el modelo base del id
         const g = sim.specFromId(r.id, r.level, 'x');
         if (r.str != null) { g.force = r.str; g.agility = r.agi; g.speed = r.spd; g.lifeMax = ((r.hp - 50) / 6) - (g.lvl * 0.25); }
-        return { r, wr: sim.winrate(me, g, muestras) };
-      }).sort((a, b) => b.wr - a.wr);
-      const top = cand[0];
+        return { r, wr: sim.winrate(me, g, muestras), poder: (r.level || 0) * 1000 + ((r.hp || 0) / 12 + (r.str || 0) + (r.agi || 0) + (r.spd || 0)) };
+      });
+      let opciones = cand;
+      if (opts.evitar && opts.evitar.size) {
+        const limpias = cand.filter(c => !opts.evitar.has(c.r.name));
+        if (limpias.length) opciones = limpias;
+      }
+      opciones.sort((a, b) => opts.elegirDebil ? (a.poder - b.poder || b.wr - a.wr) : (b.wr - a.wr));
+      const top = opciones[0];
       let res;
       try { res = await api.post(EP.round, { name: nombre, n: top.r.n }); } catch (e) { log(`  [${tag}] error ronda: ${e.message}`); break; }
       const st2 = await api.get(EP.unit + enc(nombre));
