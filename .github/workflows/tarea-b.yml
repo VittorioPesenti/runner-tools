@@ -89,6 +89,7 @@ jobs:
           PERFIL_IDX: ${{ matrix.i }}
           USAR_EXTRA: ${{ github.event.inputs.extra || 'si' }}
           MAX_RONDAS: ${{ github.event.inputs.rondas || '20' }}
+          RIVAL_DEBIL: "si"
           OUT_DIR: .trabajo
         run: node scripts/worker_top.js
       - name: subir
