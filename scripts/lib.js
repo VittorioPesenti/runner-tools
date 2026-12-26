@@ -107,8 +107,8 @@ function elegirPick(up, build, st) {
   return { pick: 'stat', motivo: 'stat' };
 }
 
-async function registrarEvento(api, nombre) {
-  try { const r = await api.post(EP.event, { name: nombre, on: true }); return r && r.registered !== false; } catch (e) { return false; }
+async function registrarEvento(api, nombre, on = true) {
+  try { const r = await api.post(EP.event, { name: nombre, on }); return on ? !!(r && r.registered !== false) : true; } catch (e) { return false; }
 }
 
 // Ejecuta las rondas disponibles de una unidad (arena, subidas, recuperación extra).

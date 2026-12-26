@@ -53,11 +53,11 @@ const compararClave = (a, b) => { for (let i = 0; i < a.length; i++) { if (a[i] 
         build.name = nombre;
         L.sincronizar(build, st);
         const inicio = { level: st.level, hp: st.hp, str: st.str, agi: st.agi, spd: st.spd, sk: st.sk, league: st.league, wins: st.wins, losses: st.losses, fights: st.fights, wounds: st.wounds, xp: st.xp, xpNeeded: st.xpNeeded, coins: st.coins, rebirth: !!st.rebirth };
-        let ev = await L.registrarEvento(cli, nombre);
+        let ev = br.sinTorneo ? await L.registrarEvento(cli, nombre, false) : await L.registrarEvento(cli, nombre);
         const posTop = topGasto.indexOf(nombre);
         const usarExtraUnidad = EXTRA && posTop >= 0;
         const r = SOLO_ESTADO ? { estado: st, hist: [], picks: [] } : await L.procesarUnidad(cli, sim, nombre, build, { usarExtra: usarExtraUnidad, maxRondas: MAX_R, muestras: MUESTRAS, reserva: posTop === 0 ? 0 : RESERVA, log: (s) => console.log(`P${IDX}` + s), tag: 'u' + k });
-        ev = await L.registrarEvento(cli, nombre);
+        if (!br.sinTorneo) ev = await L.registrarEvento(cli, nombre);
         const e = r.estado || st;
         console.log(`P${IDX}: u${k} fin N${e.level} ${e.hp}hp ${e.str}/${e.agi}/${e.spd} ${e.wins}-${e.losses} liga=${e.league} reb=${!!e.rebirth} extra=${e.coins} evento=${ev}`);
         out.unidades.push({ nombre, id: br.id, look: br.look, meta: br.meta, nivelMeta: br.nivelMeta, via: br.via, puntos: br.puntos, arq: br.arq, rasgos: br.rasgos, build, inicio, proceso: { estado: r.estado, hist: r.hist, picks: r.picks } });
