@@ -169,7 +169,7 @@ async function procesarUnidad(api, sim, nombre, build, opts = {}) {
         const limpias = cand.filter(c => !opts.evitar.has(c.r.name));
         if (limpias.length) opciones = limpias;
       }
-      opciones.sort((a, b) => opts.elegirDebil ? (a.poder - b.poder || b.wr - a.wr) : (b.wr - a.wr));
+      opciones.sort((a, b) => (b.wr - a.wr) || (a.poder - b.poder));
       const top = opciones[0];
       let res;
       try { res = await api.post(EP.round, { name: nombre, n: top.r.n }); } catch (e) { log(`  [${tag}] error ronda: ${e.message}`); break; }
