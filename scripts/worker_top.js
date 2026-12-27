@@ -19,6 +19,7 @@ const MUESTRAS = Number(env.MUESTRAS || 100);
 const SOLO_ESTADO = bool(env.SOLO_ESTADO, false);
 const SOLO_UNIDAD = String(env.UNIDAD || '').trim();
 const RIVAL_DEBIL = bool(env.RIVAL_DEBIL, false);
+const SOLO_ELIMINADOS = bool(env.SOLO_ELIMINADOS, false);
 const RESERVA = Number(env.COLCHON_MONEDAS || 30);
 const MAX_TOP_GASTO = Math.max(1, Number(env.MAX_TOP_GASTO || 2));
 const LIGAS = Buffer.from('UGFkYXdhbnxHb2xwZWFkb3IgZGVsIERlc2llcnRvfEFycmFuY2Fkb3IgZGUgVGlyaXRhc3xCb2ZldGFkYSBkZSBOb3JyaXN8UHXDsW8gZGUgQWNlcm98TGxhbWEgVmVuZ2Fkb3JhfEFsbWEgZGUgQmVyc2Vya3xIZW1vZ29ibGlufFRyYWfDs24gZGUgU2FibGVzfELDrWNlcHMgZGUgU2F0w6FufERlbnRpc3RhIGRlbCBDYW9zfExleWVuZGEgQnJ1dGFs', 'base64').toString('utf8').split('|');
@@ -56,6 +57,22 @@ const compararClave = (a, b) => { for (let i = 0; i < a.length; i++) { if (a[i] 
       if (SOLO_UNIDAD && nombre !== SOLO_UNIDAD) continue;
       k++;
       try {
+        if (SOLO_ELIMINADOS) {
+          if (br.sinTorneo) { console.log(`P${IDX}: u${k} fuera de torneo, no entrena ahora`); continue; }
+          let vivo = true;
+          try {
+            const tj = await cli.get(api.EP.tour + encodeURIComponent(nombre));
+            const B = tj && tj.bracket;
+            if (!B) vivo = false;
+            else {
+              vivo = false;
+              for (const r of (B.rounds || [])) for (const m of (r.matches || [])) {
+                if ((m.a && m.a.name === nombre) || (m.b && m.b.name === nombre)) { if (m.win == null) vivo = true; }
+              }
+            }
+          } catch (e) { vivo = true; }
+          if (vivo) { console.log(`P${IDX}: u${k} sigue vivo, no entrena ahora`); continue; }
+        }
         const st = await cli.get(api.EP.unit + encodeURIComponent(nombre));
         const build = br.build || L.buildInicial(sim, st);
         build.name = nombre;
