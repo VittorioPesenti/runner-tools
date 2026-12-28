@@ -15,6 +15,30 @@ function sincronizar(build, st) {
   return build;
 }
 
+const RIVAL_PERFIL = new Map();
+const esperar = (ms) => new Promise(r => setTimeout(r, ms));
+async function perfilRival(api, nombre) {
+  if (RIVAL_PERFIL.has(nombre)) return RIVAL_PERFIL.get(nombre);
+  for (let t = 0; t < 2; t++) {
+    try { const p = await api.get(EP.brute + encodeURIComponent(nombre)); if (RIVAL_PERFIL.size < 4000) RIVAL_PERFIL.set(nombre, p); return p; }
+    catch (e) { if (t === 0) await esperar(350); }
+  }
+  return null;
+}
+function specRivalPublico(sim, r, p) {
+  const gen = sim.buildBrute(r.id, r.level);
+  const b = {
+    id: r.id, name: r.name, level: p.level, str: p.str, agi: p.agi, spd: p.spd, hp: p.hp,
+    weapons: (gen.weapons || []).slice(), supers: [], pets: [], damageCoef: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    armor: 0, armorLevel: 0, counter: 0, riposte: 0, combo: 0, parry: 0, dodge: 0, disarm: 0, accuracy: 0, shield: 0,
+    vandal: false, heavy: false, survival: false,
+  };
+  if (p.big !== null && p.big !== undefined) b.pets.push(p.big === 1 ? 4 : 3);
+  for (let i = 0; i < (p.dogs || 0); i++) b.pets.push(0);
+  for (const id of (p.sk || [])) { const nm = D.skn[id]; if (nm) aplicarBonus(b, { kind: '', name: nm }); }
+  return sim.makeSpec(b);
+}
+
 function buildInicial(sim, state) {
   const g = sim.buildBrute(state.id, 1);
   const b = {
@@ -158,16 +182,22 @@ async function procesarUnidad(api, sim, nombre, build, opts = {}) {
       const me = specDe(sim, build);
       const pool = await api.get(EP.pool + enc(nombre));
       if (!pool.fights) break;
-      const cand = pool.rivals.map(r => {
-        // usar los stats reales que muestra la lista (hp/str/agi/spd) sobre el modelo base del id
-        const g = sim.specFromId(r.id, r.level, 'x');
-        if (r.str != null) { g.force = r.str; g.agility = r.agi; g.speed = r.spd; g.lifeMax = ((r.hp - 50) / 6) - (g.lvl * 0.25); }
-        return { r, wr: sim.winrate(me, g, muestras), poder: (r.level || 0) * 1000 + ((r.hp || 0) / 12 + (r.str || 0) + (r.agi || 0) + (r.spd || 0)) };
-      });
+      const cand = pool.rivals.map(r => ({ r, poder: (r.level || 0) * 1000 + ((r.hp || 0) / 12 + (r.str || 0) + (r.agi || 0) + (r.spd || 0)) }));
       let opciones = cand;
       if (opts.evitar && opts.evitar.size) {
         const limpias = cand.filter(c => !opts.evitar.has(c.r.name));
         if (limpias.length) opciones = limpias;
+      }
+      const perfiles = opts.perfilRival === false ? opciones.map(() => null) : await Promise.all(opciones.map(c => perfilRival(api, c.r.name)));
+      for (let i = 0; i < opciones.length; i++) {
+        const c = opciones[i]; const p = perfiles[i];
+        let g;
+        if (p) g = specRivalPublico(sim, c.r, p);
+        else {
+          g = sim.specFromId(c.r.id, c.r.level, 'x');
+          if (c.r.str != null) { g.force = c.r.str; g.agility = c.r.agi; g.speed = c.r.spd; g.lifeMax = ((c.r.hp - 50) / 6) - (g.lvl * 0.25); }
+        }
+        c.wr = sim.winrate(me, g, muestras);
       }
       opciones.sort((a, b) => (b.wr - a.wr) || (a.poder - b.poder));
       const top = opciones[0];

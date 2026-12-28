@@ -76,10 +76,10 @@ jobs:
     needs: prep
     if: ${{ needs.prep.outputs.total != '0' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
-      max-parallel: 20
+      max-parallel: 10
       matrix:
         include: ${{ fromJSON(needs.prep.outputs.matriz) }}
     steps:
@@ -98,6 +98,7 @@ jobs:
           USAR_EXTRA: ${{ github.event.inputs.extra || 'si' }}
           MAX_RONDAS: ${{ github.event.inputs.rondas || '20' }}
           RIVAL_DEBIL: "si"
+          PERFIL_RIVAL: "si"
           SOLO_ELIMINADOS: ${{ github.event.inputs.solo_eliminados || 'no' }}
           OUT_DIR: .trabajo
         run: node scripts/worker_top.js

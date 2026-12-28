@@ -19,6 +19,7 @@ const MUESTRAS = Number(env.MUESTRAS || 100);
 const SOLO_ESTADO = bool(env.SOLO_ESTADO, false);
 const SOLO_UNIDAD = String(env.UNIDAD || '').trim();
 const RIVAL_DEBIL = bool(env.RIVAL_DEBIL, false);
+const PERFIL_RIVAL = bool(env.PERFIL_RIVAL, true);
 const SOLO_ELIMINADOS = bool(env.SOLO_ELIMINADOS, false);
 const RESERVA = Number(env.COLCHON_MONEDAS || 30);
 const MAX_TOP_GASTO = Math.max(1, Number(env.MAX_TOP_GASTO || 2));
@@ -81,7 +82,7 @@ const compararClave = (a, b) => { for (let i = 0; i < a.length; i++) { if (a[i] 
         let ev = await L.registrarEvento(cli, nombre, !br.sinTorneo);
         if (br.sinTorneo) ev = false;
         const usarExtraUnidad = EXTRA;
-        const r = SOLO_ESTADO ? { estado: st, hist: [], picks: [] } : await L.procesarUnidad(cli, sim, nombre, build, { usarExtra: usarExtraUnidad, maxRondas: MAX_R, muestras: MUESTRAS, reserva: 0, elegirDebil: RIVAL_DEBIL, evitar, log: (s) => console.log(`P${IDX}` + s), tag: 'u' + k });
+        const r = SOLO_ESTADO ? { estado: st, hist: [], picks: [] } : await L.procesarUnidad(cli, sim, nombre, build, { usarExtra: usarExtraUnidad, maxRondas: MAX_R, muestras: MUESTRAS, reserva: 0, elegirDebil: RIVAL_DEBIL, perfilRival: PERFIL_RIVAL, evitar, log: (s) => console.log(`P${IDX}` + s), tag: 'u' + k });
         if (!br.sinTorneo) ev = await L.registrarEvento(cli, nombre);
         const e = r.estado || st;
         console.log(`P${IDX}: u${k} fin N${e.level} ${e.hp}hp ${e.str}/${e.agi}/${e.spd} ${e.wins}-${e.losses} liga=${e.league} reb=${!!e.rebirth} extra=${e.coins} evento=${ev}`);

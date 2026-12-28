@@ -14,6 +14,7 @@ const EP = {
   up: d('bXVw'), upOne: d('bXVwLw=='), event: d('bXRvdXJqb2lu'), aid: d('bWhvc3BpdGFs'), team: d('bXRlYW0='),
   rb: d('bXJlYmlydGg='), rbOne: d('bXJlYmlydGgv'),
   tour: d('bXRvdXIv'),
+  brute: d('bWJydXRlLw=='),
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
