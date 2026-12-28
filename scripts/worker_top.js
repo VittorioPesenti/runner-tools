@@ -81,8 +81,9 @@ const compararClave = (a, b) => { for (let i = 0; i < a.length; i++) { if (a[i] 
         const inicio = { level: st.level, hp: st.hp, str: st.str, agi: st.agi, spd: st.spd, sk: st.sk, league: st.league, wins: st.wins, losses: st.losses, fights: st.fights, wounds: st.wounds, xp: st.xp, xpNeeded: st.xpNeeded, coins: st.coins, rebirth: !!st.rebirth };
         let ev = await L.registrarEvento(cli, nombre, !br.sinTorneo);
         if (br.sinTorneo) ev = false;
-        const usarExtraUnidad = EXTRA;
-        const r = SOLO_ESTADO ? { estado: st, hist: [], picks: [] } : await L.procesarUnidad(cli, sim, nombre, build, { usarExtra: usarExtraUnidad, maxRondas: MAX_R, muestras: MUESTRAS, reserva: 0, elegirDebil: RIVAL_DEBIL, perfilRival: PERFIL_RIVAL, evitar, log: (s) => console.log(`P${IDX}` + s), tag: 'u' + k });
+        const posTop = topGasto.indexOf(nombre);
+        const usarExtraUnidad = EXTRA && posTop >= 0;
+        const r = SOLO_ESTADO ? { estado: st, hist: [], picks: [] } : await L.procesarUnidad(cli, sim, nombre, build, { usarExtra: usarExtraUnidad, maxRondas: MAX_R, muestras: MUESTRAS, reserva: posTop === 0 ? 0 : RESERVA, elegirDebil: RIVAL_DEBIL, perfilRival: PERFIL_RIVAL, evitar, log: (s) => console.log(`P${IDX}` + s), tag: 'u' + k });
         if (!br.sinTorneo) ev = await L.registrarEvento(cli, nombre);
         const e = r.estado || st;
         console.log(`P${IDX}: u${k} fin N${e.level} ${e.hp}hp ${e.str}/${e.agi}/${e.spd} ${e.wins}-${e.losses} liga=${e.league} reb=${!!e.rebirth} extra=${e.coins} evento=${ev}`);
