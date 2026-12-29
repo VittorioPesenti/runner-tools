@@ -33,6 +33,14 @@ on:
         options:
           - "no"
           - "si"
+      forzar:
+        description: "forzar entrenamiento fuera de horario (despues de la final)"
+        required: false
+        type: choice
+        default: "no"
+        options:
+          - "no"
+          - "si"
   schedule:
     # Entrenar recién cuando terminó el torneo del día (final ~16:00 UTC):
     # así los campeones renacen/pasan de liga antes de jugar los combates del día.
@@ -100,6 +108,8 @@ jobs:
           RIVAL_DEBIL: "si"
           PERFIL_RIVAL: "si"
           SOLO_ELIMINADOS: ${{ github.event.inputs.solo_eliminados || 'no' }}
+          SOLO_DESPUES_FINAL: "si"
+          FORZAR: ${{ github.event.inputs.forzar || 'no' }}
           OUT_DIR: .trabajo
         run: node scripts/worker_top.js
       - name: subir
