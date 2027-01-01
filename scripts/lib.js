@@ -198,10 +198,16 @@ async function procesarUnidad(api, sim, nombre, build, opts = {}) {
           g = sim.specFromId(c.r.id, c.r.level, 'x');
           if (c.r.str != null) { g.force = c.r.str; g.agility = c.r.agi; g.speed = c.r.spd; g.lifeMax = ((c.r.hp - 50) / 6) - (g.lvl * 0.25); }
         }
-        c.wr = sim.winrate(me, g, muestras);
+        c.g = g; c.real = !!p;
+        c.wr = sim.winrate(me, g, muestras) - (p ? 0 : 0.02);
       }
+      // Re-evaluar con más muestras a los mejores candidatos para reducir el ruido del Monte Carlo.
       opciones.sort((a, b) => (b.wr - a.wr) || (a.poder - b.poder));
-      const top = opciones[0];
+      const finalistas = opciones.slice(0, Math.min(3, opciones.length));
+      const muestrasFin = Math.max(muestras * 3, 300);
+      for (const c of finalistas) c.wr = sim.winrate(me, c.g, muestrasFin) - (c.real ? 0 : 0.02);
+      finalistas.sort((a, b) => (b.wr - a.wr) || (a.poder - b.poder));
+      const top = finalistas[0];
       let res;
       try { res = await api.post(EP.round, { name: nombre, n: top.r.n }); } catch (e) { log(`  [${tag}] error ronda: ${e.message}`); break; }
       const st2 = await api.get(EP.unit + enc(nombre));
