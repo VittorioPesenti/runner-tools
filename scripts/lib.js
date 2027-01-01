@@ -101,8 +101,10 @@ function aplicarBonus(b, bonus) {
 }
 
 // Devuelve { pick, motivo } donde motivo es un código corto (no imprime nombres).
+// Tope de armas: hasta 4; con 4 o más ya se prefieren habilidades o stats.
+const MAX_ARMAS = 4;
 function elegirPick(up, build, st) {
-  const opts = (up && up.options) || [];
+  const opts = (up && (up.options || (up.up && up.up.options))) || [];
   const bonusOpt = opts.find(o => o.pick === 'bonus');
   const statOpt = opts.find(o => o.pick === 'stat');
   if (!bonusOpt && !statOpt) return { pick: 'bonus', motivo: 'simple' };
@@ -111,15 +113,14 @@ function elegirPick(up, build, st) {
   const bonus = bonusOpt.bonus || [];
   for (const x of bonus) { const nm = (x.name || '').toLowerCase(); if (nm.includes(T.m3) || nm.includes(T.m4)) return { pick: 'bonus', motivo: 'meta' }; }
   for (const x of bonus) if (BOOST.includes(x.name)) return { pick: 'bonus', motivo: 'boost' };
-  for (const x of bonus) if (BUENA.includes(x.name)) return { pick: 'bonus', motivo: 'hab' };
+  for (const x of bonus) if ((x.kind || '') === 'Habilidad' || BUENA.includes(x.name) || SUPERS[x.name] !== undefined || UTIL.includes(x.name) || TAL.includes(x.name)) return { pick: 'bonus', motivo: 'hab' };
   const esArma = bonus.length > 0 && bonus.every(x => (x.kind || '') === T.arma);
   if (esArma) {
     const id = ARMAS[bonus[0].name || ''];
     const ya = id !== undefined && (build.weapons || []).includes(id);
     const sinArmas = (st.sk || []).includes(6) || (build.damageCoef && build.damageCoef[0] > 1);
     const n = (build.weapons || []).length;
-    if (!ya && n < 3 && !sinArmas) return { pick: 'bonus', motivo: 'arma' };
-    if (!ya && n === 0) return { pick: 'bonus', motivo: 'arma' };
+    if (!ya && n < MAX_ARMAS && !sinArmas) return { pick: 'bonus', motivo: 'arma' };
     return { pick: 'stat', motivo: 'stat' };
   }
   const esPerro = bonus.length > 0 && bonus.every(x => (x.kind || '') === T.fam && (x.name || '').toLowerCase().includes(T.perro));
@@ -165,7 +166,7 @@ async function procesarUnidad(api, sim, nombre, build, opts = {}) {
     if (st.pendingUp) {
       const upj = await api.get(EP.upOne + enc(nombre));
       if (!upj || !upj.up) { st = await api.get(EP.unit + enc(nombre)); sincronizar(build, st); continue; }
-      const dec = elegirPick(upj, build, st);
+      const dec = elegirPick(upj.up, build, st);
       const opciones = upj.up.options || [];
       const elegida = opciones.find(o => o.pick === dec.pick) || opciones[0] || {};
       const pk = elegida.pick || dec.pick;
